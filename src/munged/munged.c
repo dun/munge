@@ -133,12 +133,7 @@ main (int argc, char *argv[])
     crypto_init ();
     cipher_init_subsystem ();
     md_init_subsystem ();
-    if (random_init (conf->seed_name) < 0) {
-        if (conf->seed_name) {
-            free (conf->seed_name);
-            conf->seed_name = NULL;
-        }
-    }
+    random_init (conf->seed_name);
     create_subkeys (conf);
     conf->gids = gids_create (conf->gids_update_secs, conf->got_group_stat);
     replay_init ();
@@ -160,7 +155,7 @@ main (int argc, char *argv[])
     replay_fini ();
     gids_destroy (conf->gids);
     hash_drop_memory ();
-    random_fini (conf->seed_name);
+    random_fini ();
     crypto_fini ();
     destroy_conf (conf, 1);
 

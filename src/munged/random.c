@@ -86,6 +86,8 @@
  *  Private Data
  *****************************************************************************/
 
+static const char *_random_seed_path;   /* seed file to write at shutdown    */
+
 static long _random_timer_id = 0;       /* timer ID for entropy pool stir    */
 
 static int _random_stir_secs;           /* secs between entropy pool stirs   */
@@ -114,14 +116,14 @@ static void _random_pseudo_bytes (void *buf, int n);
  *****************************************************************************/
 
 /*  Initializes the PRNG from [seed_path] and other sources.
- *  Returns 1 if sufficient entropy is gathered, 0 if insufficient entropy
- *    is gathered but no errors were detected, or -1 on error.
+ *  The seed file is written at shutdown only if its directory passes the
+ *    security check here.
+ *  [seed_path] must remain valid until random_fini() is called.
  */
-int
+void
 random_init (const char *seed_path)
 {
     int num_bytes_entropy = 0;
-    int got_bad_seed = 0;
     int n;
 
     /*  Fill the entropy pool.
@@ -132,11 +134,9 @@ random_init (const char *seed_path)
     }
     if (seed_path) {
         n = _random_read_entropy_from_file (seed_path);
-        if (n > 0) {
+        if (n >= 0) {
+            _random_seed_path = seed_path;
             num_bytes_entropy += n;
-        }
-        else if (n < 0) {
-            got_bad_seed = 1;
         }
     }
     n = _random_read_entropy_from_process ();
@@ -169,27 +169,21 @@ random_init (const char *seed_path)
     if (_random_stir_secs > 0) {
         _random_stir_entropy (NULL);
     }
-
-    if (got_bad_seed) {
-        return -1;
-    }
-    if (num_bytes_entropy < RANDOM_BYTES_WANTED) {
-        return 0;
-    }
-    return 1;
 }
 
 
-/*  Shuts down the PRNG, writing the state of the entropy pool to [seed_path].
+/*  Shuts down the PRNG, writing the state of the entropy pool to the seed file
+ *    recorded by random_init(), if any.
  */
 void
-random_fini (const char *seed_path)
+random_fini (void)
 {
     if (_random_timer_id > 0) {
         timer_cancel (_random_timer_id);
     }
-    if (seed_path != NULL) {
-        (void) _random_write_seed (seed_path, RANDOM_SEED_BYTES);
+    if (_random_seed_path != NULL) {
+        (void) _random_write_seed (_random_seed_path, RANDOM_SEED_BYTES);
+        _random_seed_path = NULL;
     }
     _random_cleanup ();
 }
