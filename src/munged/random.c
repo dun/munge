@@ -260,7 +260,11 @@ static int
 _random_read_entropy_from_file (const char *path)
 {
 /*  Reads entropy from the seed file specified by 'path'.
- *  Returns the number of bytes of entropy added, or -1 on error.
+ *  Removes the seed file if it cannot be opened or fails its checks, or
+ *    without reading it if --force accepts an insecure seed dir.
+ *  Returns the number of bytes of entropy added (0 if the seed file is
+ *    missing, empty, or removed from a secure dir), or -1 if the seed dir is
+ *    insecure or on error.
  */
     int is_path_secure = 0;
     int n;
@@ -291,7 +295,7 @@ _random_read_entropy_from_file (const char *path)
         is_path_secure = 1;
     }
 
-    n = _random_read_seed (path, RANDOM_SEED_BYTES);
+    n = is_path_secure ? _random_read_seed (path, RANDOM_SEED_BYTES) : -1;
     if (n < 0) {
         do {
             rv = unlink (path);

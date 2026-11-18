@@ -61,6 +61,21 @@ test_expect_success 'seedfile dir writable by other override' '
     ! grep "Wrote .* to PRNG seed" "${MUNGE_LOGFILE}"
 '
 
+# Check that overriding the error for a seedfile dir writable by other without
+#   the sticky bit set removes the seedfile without reading it.
+#
+test_expect_success 'seedfile dir writable by other override removes seed' '
+    printf "%s\n" "not-random" > "${MUNGE_SEEDFILE}" &&
+    chmod 0600 "${MUNGE_SEEDFILE}" &&
+    chmod 0707 "${MUNGE_SEEDDIR}" &&
+    munged_start --force &&
+    munged_stop &&
+    chmod 0755 "${MUNGE_SEEDDIR}" &&
+    grep "Info:.* Removed insecure PRNG seed" "${MUNGE_LOGFILE}" &&
+    ! grep "Seeded PRNG with .* from" "${MUNGE_LOGFILE}" &&
+    test ! -f "${MUNGE_SEEDFILE}"
+'
+
 # Check that the seedfile is written when the seedfile dir is writable by other
 #   with the sticky bit set.
 #
