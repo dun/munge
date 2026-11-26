@@ -36,6 +36,7 @@ test_scripts = \
 	0105-munged-security-seedfile.t \
 	0110-munged-origin-addr.t \
 	0111-munged-mlockall.t \
+	0112-munged-encode-decode-rate.t \
 	1000-chaos-rpm.t \
 	# End of test_scripts
 
