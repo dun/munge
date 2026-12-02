@@ -34,7 +34,11 @@ BuildRequires:	gpgverify
 
 BuildRequires:	make
 BuildRequires:	gcc
+%if 0%{?suse_version}
+BuildRequires:	libbz2-devel
+%else
 BuildRequires:	bzip2-devel
+%endif
 BuildRequires:	openssl-devel
 BuildRequires:	zlib-devel
 Requires:	%{name}-libs%{?_isa} = %{version}-%{release}
@@ -45,6 +49,9 @@ BuildRequires:	systemd
 Requires(pre):	shadow-utils
 %else
 BuildRequires:	systemd-rpm-macros
+%if 0%{?suse_version}
+BuildRequires:	sysuser-tools
+%endif
 %if 0%{?fedora} == 0 || 0%{?fedora} < 43
 Requires(pre):	/usr/bin/systemd-sysusers
 %endif
@@ -52,7 +59,11 @@ Requires(pre):	/usr/bin/systemd-sysusers
 %{?systemd_requires}
 
 %if %{with check}
+%if 0%{?suse_version}
+BuildRequires:	procps
+%else
 BuildRequires:	procps-ng
+%endif
 BuildRequires:	util-linux
 %endif
 
@@ -207,7 +218,7 @@ systemd-tmpfiles --create %{_tmpfilesdir}/munge.conf
 
 %files devel
 %{_includedir}/munge.h
-%if (0%{?rhel} && 0%{?rhel} < 10) || (0%{?fedora} && 0%{?fedora} < 36)
+%if (0%{?rhel} && 0%{?rhel} < 10) || (0%{?fedora} && 0%{?fedora} < 36) || 0%{?suse_version}
 %{_libdir}/libmunge.la
 %endif
 %{_libdir}/libmunge.so
