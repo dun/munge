@@ -194,6 +194,22 @@ MUNGE Installation Guide
             RPMS/x86_64/munge-libs-0.5.17-1.el9.x86_64.rpm \
             RPMS/x86_64/munge-libs-debuginfo-0.5.17-1.el9.x86_64.rpm
 
+   D. Installing from RPMs on SLES and openSUSE systems
+
+      RPMs can be built directly from the release tarball (ending with
+      ".tar.xz"); as above, this will not work with a GitHub-generated
+      source code asset.  The build tools and libraries are installed
+      with zypper:
+
+         $ sudo zypper install rpm-build gcc make libbz2-devel \
+            libopenssl-devel zlib-devel systemd-rpm-macros sysuser-tools
+
+      The RPMs are then built from the tarball:
+
+         $ rpmbuild -tb munge-0.5.17.tar.xz
+
+      The binary RPMs can be installed with rpm as shown above.
+
 4. Securing the installation
 
    The munged daemon does not generally require root privileges; see
