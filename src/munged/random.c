@@ -110,6 +110,7 @@ static int _random_read_seed (const char *path, unsigned char *dst,
         size_t dstlen);
 static int _random_write_seed (const char *path, int num_bytes);
 static void _random_stir_entropy (void *arg);
+static void _random_stir_schedule (long jitter_msecs);
 
 static void _random_cleanup (void);
 static void _random_add (const void *buf, int n);
@@ -184,10 +185,10 @@ random_init (const char *seed_path)
         _random_stir_secs = RANDOM_STIR_MAX_SECS;
     }
 
-    /*  Schedule repeated stirring of the entropy pool.
+    /*  Schedule the first stir of the entropy pool.
      */
     if (_random_stir_secs > 0) {
-        _random_stir_entropy (NULL);
+        _random_stir_schedule (0);
     }
 }
 
@@ -505,19 +506,14 @@ _random_write_seed (const char *path, int num_bytes)
 static void
 _random_stir_entropy (void *arg)
 {
-/*  Periodically stirs the entropy pool by mixing in new entropy.
+/*  Stirs the entropy pool by mixing in new entropy, then schedules the next
+ *    stir.
  */
     unsigned long buf = 0;
     int n;
-    int msecs;
 
     (void) arg;                         /* unused; required by callback_f */
 
-    assert (RANDOM_STIR_MAX_SECS > 0);
-
-    if (_random_stir_secs <= 0) {
-        return;
-    }
     _random_timer_id = 0;
 
     log_msg (LOG_DEBUG, "Stirring PRNG entropy pool");
@@ -526,6 +522,29 @@ _random_stir_entropy (void *arg)
     if (n > 0) {
         _random_add (&buf, n);
     }
+    /*  The 10 low-order bits jitter the next stir by up to 1023ms.
+     */
+    _random_stir_schedule ((long) (buf & 0x3FF));
+}
+
+
+static void
+_random_stir_schedule (long jitter_msecs)
+{
+/*  Schedules a stir of the entropy pool after _random_stir_secs seconds,
+ *    delayed by a further 'jitter_msecs' milliseconds.  The jitter makes the
+ *    time of each later stir harder to predict, and the stir mixes in the
+ *    current time.
+ *  Doubles _random_stir_secs (up to RANDOM_STIR_MAX_SECS) for the next stir
+ *    before setting the timer.
+ */
+    long msecs;
+
+    assert (RANDOM_STIR_MAX_SECS > 0);
+    assert (_random_stir_secs > 0);
+
+    msecs = (_random_stir_secs * 1000) + jitter_msecs;
+
     /*  Perform an exponential backoff up to the maximum timeout.  This allows
      *    for vigorous stirring of the entropy pool when the daemon is started.
      */
@@ -535,11 +554,6 @@ _random_stir_entropy (void *arg)
             ? backoff_secs
             : RANDOM_STIR_MAX_SECS;
     }
-    /*  The 10 low-order bits are used to stagger subsequent timer callbacks
-     *    by up to 1023ms.
-     */
-    msecs = (_random_stir_secs * 1000) + (buf & 0x3FF);
-
     _random_timer_id = timer_set_relative (
             (callback_f) _random_stir_entropy, NULL, msecs);
 
