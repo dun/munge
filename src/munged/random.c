@@ -35,6 +35,7 @@
 #include "entropy.h"
 #include "fd.h"
 #include "log.h"
+#include "memwipe.h"
 #include "path.h"
 #include "timer.h"
 
@@ -60,6 +61,11 @@
 /*  Integer for the number of bytes to read from (and write to) the seed file.
  */
 #define RANDOM_SEED_BYTES               1024
+
+/*  Integer for the number of bytes of weak entropy read from sources related
+ *    to the process.
+ */
+#define RANDOM_WEAK_BYTES               ENTROPY_WEAK_MAX_SIZE
 
 /*  Integer for the minimum number of bytes needed to adequately seed the
  *    PRNG entropy pool.
@@ -94,10 +100,14 @@ static int _random_stir_secs;           /* secs between entropy pool stirs   */
  *  Private Prototypes
  *****************************************************************************/
 
-static int _random_read_entropy_from_kernel (void);
-static int _random_read_entropy_from_file (const char *path);
-static int _random_read_entropy_from_process (void);
-static int _random_read_seed (const char *path, int num_bytes);
+static int _random_read_entropy_from_kernel (unsigned char *dst,
+        size_t dstlen);
+static int _random_read_entropy_from_file (const char *path,
+        unsigned char *dst, size_t dstlen);
+static int _random_read_entropy_from_process (unsigned char *dst,
+        size_t dstlen);
+static int _random_read_seed (const char *path, unsigned char *dst,
+        size_t dstlen);
 static int _random_write_seed (const char *path, int num_bytes);
 static void _random_stir_entropy (void *arg);
 
@@ -119,26 +129,40 @@ static void _random_pseudo_bytes (void *buf, int n);
 void
 random_init (const char *seed_path)
 {
+    unsigned char buf[RANDOM_CSPRNG_BYTES + RANDOM_SEED_BYTES
+            + RANDOM_WEAK_BYTES];
     int num_bytes_entropy = 0;
     int n;
 
-    /*  Fill the entropy pool.
+    /*  Add all sources with one _random_add().  As of OpenSSL 3.0, each call
+     *    reseeds the PRNG, which draws fresh entropy from its seed source,
+     *    and each reseed can be costly.
      */
-    n = _random_read_entropy_from_kernel ();
+    n = _random_read_entropy_from_kernel (buf + num_bytes_entropy,
+            sizeof buf - (size_t) num_bytes_entropy);
     if (n > 0) {
         num_bytes_entropy += n;
     }
     if (seed_path) {
-        n = _random_read_entropy_from_file (seed_path);
+        n = _random_read_entropy_from_file (seed_path, buf + num_bytes_entropy,
+                sizeof buf - (size_t) num_bytes_entropy);
         if (n >= 0) {
             _random_seed_path = seed_path;
             num_bytes_entropy += n;
         }
     }
-    n = _random_read_entropy_from_process ();
+    n = _random_read_entropy_from_process (buf + num_bytes_entropy,
+            sizeof buf - (size_t) num_bytes_entropy);
     if (n > 0) {
         num_bytes_entropy += n;
     }
+    if (num_bytes_entropy > 0) {
+        _random_add (buf, num_bytes_entropy);
+        log_msg (LOG_INFO, "Seeded PRNG with %d byte%s",
+                num_bytes_entropy, (num_bytes_entropy == 1 ? "" : "s"));
+    }
+    memwipe (buf, sizeof buf);
+
     if (num_bytes_entropy < RANDOM_ENTROPY_MIN_BYTES) {
         log_err_or_warn (conf->got_force,
                 "Failed to seed PRNG with sufficient entropy");
@@ -227,39 +251,44 @@ random_pseudo_bytes (void *buf, int n)
  *****************************************************************************/
 
 static int
-_random_read_entropy_from_kernel (void)
+_random_read_entropy_from_kernel (unsigned char *dst, size_t dstlen)
 {
-/*  Reads entropy from the kernel's CSPRNG.
- *  Returns the number of bytes of entropy added, or -1 on error.
+/*  Reads up to RANDOM_CSPRNG_BYTES of entropy from the kernel's CSPRNG into
+ *    'dst', bounded by 'dstlen'.
+ *  Returns the number of bytes read, or -1 on error.
  */
-    int n;
-    unsigned char buf[RANDOM_CSPRNG_BYTES];
+    size_t len;
 
-    n = entropy_read_csprng (buf, sizeof buf);
-    if (n > 0) {
-        _random_add (buf, n);
-        log_msg (LOG_INFO, "Seeded PRNG with %d byte%s",
-                n, (n == 1 ? "" : "s"));
+    assert (dst != NULL);
+
+    len = (dstlen < RANDOM_CSPRNG_BYTES) ? dstlen : RANDOM_CSPRNG_BYTES;
+    if (len == 0) {
+        return 0;
     }
-    return n;
+    return entropy_read_csprng (dst, len);
 }
 
 
 static int
-_random_read_entropy_from_file (const char *path)
+_random_read_entropy_from_file (const char *path, unsigned char *dst,
+        size_t dstlen)
 {
-/*  Reads entropy from the seed file specified by 'path'.
+/*  Reads up to RANDOM_SEED_BYTES of entropy from the seed file specified by
+ *    'path' into 'dst', bounded by 'dstlen'.
  *  Removes the seed file if it cannot be opened or fails its checks, or
  *    without reading it if --force accepts an insecure seed dir.
- *  Returns the number of bytes of entropy added (0 if the seed file is
- *    missing, empty, or removed from a secure dir), or -1 if the seed dir is
- *    insecure or on error.
+ *  Returns the number of bytes read (0 if the seed file is missing, empty,
+ *    unreadable, or removed from a secure dir), or -1 if the seed dir is
+ *    insecure or 'path' is NULL or empty.
  */
     int is_path_secure = 0;
+    size_t len;
     int n;
     char dir[PATH_MAX];
     char ebuf[1024];
     int rv;
+
+    assert (dst != NULL);
 
     if ((path == NULL) || (path[0] == '\0')) {
         errno = EINVAL;
@@ -284,7 +313,8 @@ _random_read_entropy_from_file (const char *path)
         is_path_secure = 1;
     }
 
-    n = is_path_secure ? _random_read_seed (path, RANDOM_SEED_BYTES) : -1;
+    len = (dstlen < RANDOM_SEED_BYTES) ? dstlen : RANDOM_SEED_BYTES;
+    n = is_path_secure ? _random_read_seed (path, dst, len) : -1;
     if (n < 0) {
         do {
             rv = unlink (path);
@@ -305,40 +335,45 @@ _random_read_entropy_from_file (const char *path)
 
 
 static int
-_random_read_entropy_from_process (void)
+_random_read_entropy_from_process (unsigned char *dst, size_t dstlen)
 {
-/*  Reads entropy from sources related to the process.
- *  Returns the number of bytes of entropy added, or -1 on error.
+/*  Reads up to RANDOM_WEAK_BYTES of entropy from sources related to the
+ *    process into 'dst', bounded by 'dstlen'.
+ *  Returns the number of bytes read, or -1 on error.
  */
-    unsigned long buf;
-    int n;
+    size_t len;
 
-    n = entropy_read_weak (&buf, sizeof buf);
-    if (n > 0) {
-        _random_add (&buf, n);
+    assert (dst != NULL);
+
+    len = (dstlen < RANDOM_WEAK_BYTES) ? dstlen : RANDOM_WEAK_BYTES;
+    if (len == 0) {
+        return 0;
     }
-    return n;
+    return entropy_read_weak (dst, len);
 }
 
 
 static int
-_random_read_seed (const char *path, int num_bytes)
+_random_read_seed (const char *path, unsigned char *dst, size_t dstlen)
 {
-/*  Reads up to 'num_bytes' from the seed file specified by 'path',
- *    and adds them to the PRNG entropy pool.
- *  Returns the number of bytes read, or -1 on error.
+/*  Reads up to 'dstlen' bytes from the seed file specified by 'path' into
+ *    'dst'.
+ *  Returns the number of bytes read (0 if the seed file is missing or on a
+ *    read error), or -1 if the seed file cannot be opened or fails its
+ *    checks.
  */
     int fd;
     int is_symlink;
     int is_valid = 0;
-    int num_left = num_bytes;
-    int num_want;
-    int n;
+    int n = 0;
     struct stat st;
-    unsigned char buf[RANDOM_SEED_BYTES];
 
     assert (path != NULL);
-    assert (num_bytes > 0);
+    assert (dst != NULL);
+
+    if (dstlen == 0) {
+        return 0;
+    }
 
     /*  Do not allow symbolic links in 'path' since the parent directories in
      *    the path of the actual file have not been checked to ensure they are
@@ -393,31 +428,16 @@ _random_read_seed (const char *path, int num_bytes)
     }
     else {
         is_valid = 1;
-        while (num_left > 0) {
-            num_want = ((size_t) num_left < sizeof buf)
-                    ? num_left : (int) sizeof buf;
-            n = fd_read_n (fd, buf, num_want);
-            if (n < 0) {
-                log_msg (LOG_WARNING,
-                        "Failed to read from PRNG seed \"%s\": %s",
-                        path, strerror (errno));
-                break;
-            }
-            if (n == 0) {
-                break;
-            }
-            _random_add (buf, n);
-            num_left -= n;
+        n = (int) fd_read_n (fd, dst, dstlen);
+        if (n < 0) {
+            log_msg (LOG_WARNING, "Failed to read from PRNG seed \"%s\": %s",
+                    path, strerror (errno));
+            n = 0;
         }
     }
     if (close (fd) < 0) {
         log_msg (LOG_WARNING, "Failed to close PRNG seed \"%s\": %s",
                 path, strerror (errno));
-    }
-    n = num_bytes - num_left;
-    if (n > 0) {
-        log_msg (LOG_INFO, "Seeded PRNG with %d byte%s from \"%s\"",
-                n, (n == 1 ? "" : "s"), path);
     }
     return !is_valid ? -1 : n;
 }

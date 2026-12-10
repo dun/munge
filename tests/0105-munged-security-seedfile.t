@@ -62,17 +62,22 @@ test_expect_success 'seedfile dir writable by other override' '
 '
 
 # Check that overriding the error for a seedfile dir writable by other without
-#   the sticky bit set removes the seedfile without reading it.
+#   the sticky bit set removes the seedfile.
+# The seeded byte count stays below 1024 unless the 1024-byte seedfile is added
+#   to the PRNG.
 #
 test_expect_success 'seedfile dir writable by other override removes seed' '
-    printf "%s\n" "not-random" > "${MUNGE_SEEDFILE}" &&
+    local n &&
+    dd if=/dev/zero of="${MUNGE_SEEDFILE}" bs=1024 count=1 2>/dev/null &&
     chmod 0600 "${MUNGE_SEEDFILE}" &&
     chmod 0707 "${MUNGE_SEEDDIR}" &&
     munged_start --force &&
     munged_stop &&
     chmod 0755 "${MUNGE_SEEDDIR}" &&
     grep "Info:.* Removed insecure PRNG seed" "${MUNGE_LOGFILE}" &&
-    ! grep "Seeded PRNG with .* from" "${MUNGE_LOGFILE}" &&
+    n=$(sed -n "s/.*Seeded PRNG with \([0-9]*\) byte.*/\1/p" \
+            "${MUNGE_LOGFILE}") &&
+    test "${n}" -lt 1024 &&
     test ! -f "${MUNGE_SEEDFILE}"
 '
 
