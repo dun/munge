@@ -102,7 +102,6 @@ static int _random_read_entropy_from_file (const char *path);
 static int _random_read_entropy_from_process (void);
 static int _random_read_seed (const char *path, int num_bytes);
 static int _random_write_seed (const char *path, int num_bytes);
-static int _random_check_entropy (unsigned char *buf, int n);
 static void _random_stir_entropy (void *arg);
 
 static void _random_cleanup (void);
@@ -241,16 +240,9 @@ _random_read_entropy_from_kernel (void)
 
     n = entropy_read_csprng (buf, sizeof buf);
     if (n > 0) {
-        if (_random_check_entropy (buf, n) < 0) {
-            n = 0;
-            log_msg (LOG_WARNING,
-                    "Ignoring entropy from kernel: does not appear random");
-        }
-        else {
-            _random_add (buf, n);
-            log_msg (LOG_INFO, "Seeded PRNG with %d byte%s",
-                    n, (n == 1 ? "" : "s"));
-        }
+        _random_add (buf, n);
+        log_msg (LOG_INFO, "Seeded PRNG with %d byte%s",
+                n, (n == 1 ? "" : "s"));
     }
     return n;
 }
@@ -490,38 +482,6 @@ _random_write_seed (const char *path, int num_bytes)
                 n, (n == 1 ? "" : "s"), path);
     }
     return n;
-}
-
-
-static int
-_random_check_entropy (unsigned char *buf, int n)
-{
-/*  Checks if the buffer 'buf' of length 'n' contains sufficient entropy.
- *    This is just a simple approximation to guard against an egregiously
- *    broken or fraudulent entropy source.
- *  Returns 0 if entropy appears sufficient; o/w returns -1.
- */
-    unsigned char c;
-    int i;
-    int cnt;
-    int lim;
-
-    assert (buf != NULL);
-    assert (n > 0);
-
-    c = buf[0];
-    for (i = 0, cnt = 0; i < n; i++) {
-        if (buf[i] == c) {
-            cnt++;
-        }
-    }
-    /*  This just checks if 'buf' is entirely filled with the same byte.
-     */
-    lim = n;
-    if (cnt >= lim) {
-        return -1;
-    }
-    return 0;
 }
 
 
