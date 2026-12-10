@@ -131,7 +131,7 @@ static int
 _create_key_secret (unsigned char *buf, size_t buflen)
 {
     unsigned char key[ENTROPY_CSPRNG_GUARANTEED_SIZE];
-    unsigned long salt;
+    unsigned char salt[ENTROPY_WEAK_MAX_SIZE];
     const munge_mac_t md = MUNGE_DEFAULT_MAC;
     const char *md_str;
     const char *info_prefix = "MUNGEKEY";
@@ -151,7 +151,7 @@ _create_key_secret (unsigned char *buf, size_t buflen)
     }
     /*  Read entropy independent of the kernel's CSPRNG for use as a salt.
      */
-    rv = entropy_read_weak (&salt);
+    rv = entropy_read_weak (salt, sizeof salt);
     if (rv == -1) {
         goto err;
     }
@@ -192,7 +192,7 @@ _create_key_secret (unsigned char *buf, size_t buflen)
         log_msg (LOG_ERR, "Failed to set HKDF input keying material");
         goto err;
     }
-    rv = hkdf_ctx_set_salt (hkdfp, &salt, sizeof salt);
+    rv = hkdf_ctx_set_salt (hkdfp, salt, sizeof salt);
     if (rv == -1) {
         log_msg (LOG_ERR, "Failed to set HKDF salt");
         goto err;
@@ -209,7 +209,7 @@ _create_key_secret (unsigned char *buf, size_t buflen)
     }
 err:
     memwipe (key, sizeof key);
-    memwipe (&salt, sizeof salt);
+    memwipe (salt, sizeof salt);
     hkdf_ctx_destroy (hkdfp);
     return rv;
 }

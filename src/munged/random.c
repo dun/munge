@@ -324,11 +324,11 @@ _random_read_entropy_from_process (void)
  *  Returns the number of bytes of entropy added, or -1 on error.
  */
     unsigned long buf;
-    int n = 0;
+    int n;
 
-    if (entropy_read_weak (&buf) != -1) {
-        _random_add (&buf, sizeof buf);
-        n += sizeof buf;
+    n = entropy_read_weak (&buf, sizeof buf);
+    if (n > 0) {
+        _random_add (&buf, n);
     }
     return n;
 }
@@ -532,7 +532,8 @@ _random_stir_entropy (void *arg)
 {
 /*  Periodically stirs the entropy pool by mixing in new entropy.
  */
-    unsigned long buf;
+    unsigned long buf = 0;
+    int n;
     int msecs;
 
     (void) arg;                         /* unused; required by callback_f */
@@ -546,8 +547,9 @@ _random_stir_entropy (void *arg)
 
     log_msg (LOG_DEBUG, "Stirring PRNG entropy pool");
 
-    if (entropy_read_weak (&buf) != -1) {
-        _random_add (&buf, sizeof buf);
+    n = entropy_read_weak (&buf, sizeof buf);
+    if (n > 0) {
+        _random_add (&buf, n);
     }
     /*  Perform an exponential backoff up to the maximum timeout.  This allows
      *    for vigorous stirring of the entropy pool when the daemon is started.

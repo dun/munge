@@ -34,8 +34,12 @@
  */
 #define ENTROPY_CSPRNG_GUARANTEED_SIZE  256
 
+/*  Maximum number of bytes written by entropy_read_weak() in a single call.
+ */
+#define ENTROPY_WEAK_MAX_SIZE           (sizeof (unsigned long))
+
 int entropy_read_csprng (void *dst, size_t dstlen);
 
-int entropy_read_weak (unsigned long *dst);
+int entropy_read_weak (void *dst, size_t dstlen);
 
 #endif /* MUNGE_ENTROPY_H */
