@@ -82,7 +82,7 @@
 /*  Integer for the maximum number of seconds between stirrings of the PRNG
  *    entropy pool.  If set to 0, entropy pool stirrings will be disabled.
  */
-#define RANDOM_STIR_MAX_SECS            32768
+#define RANDOM_STIR_MAX_SECS            131072
 
 
 /******************************************************************************
