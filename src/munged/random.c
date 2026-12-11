@@ -67,17 +67,10 @@
  */
 #define RANDOM_WEAK_BYTES               ENTROPY_WEAK_MAX_SIZE
 
-/*  Integer for the minimum number of bytes needed to adequately seed the
- *    PRNG entropy pool.
+/*  Integer for the minimum number of bytes needed to adequately seed the PRNG
+ *    entropy pool.  Below this, munged fails to start unless --force is given.
  */
 #define RANDOM_ENTROPY_MIN_BYTES        128
-
-/*  Integer for the minimum number of bytes wanted to seed the PRNG entropy
- *    pool.  This is set such that "enhanced stirring" (i.e., starting the PRNG
- *    stir timer's exponential backoff interval at 1) will be enabled unless
- *    there is entropy from both the kernel source and the seed file.
- */
-#define RANDOM_BYTES_WANTED             1152
 
 /*  Integer for the maximum number of seconds between stirrings of the PRNG
  *    entropy pool.  If set to 0, entropy pool stirrings will be disabled.
@@ -169,15 +162,15 @@ random_init (const char *seed_path)
                 "Failed to seed PRNG with sufficient entropy");
     }
     /*  Compute the initial time interval for stirring the entropy pool.
-     *  If the desired amount of entropy is not available, increase the
-     *    initial rate of stirring to mix stuff up.  Otherwise, just stir
-     *    at the max interval.
+     *  With --force, startup can continue below the minimum amount of entropy.
+     *    In that case, start the interval at 1 second for "enhanced stirring".
+     *    Otherwise, stir at the max interval.
      */
     if (conf->got_benchmark || (RANDOM_STIR_MAX_SECS <= 0)) {
         _random_stir_secs = 0;
         log_msg (LOG_INFO, "Disabled PRNG entropy pool stirring");
     }
-    else if (num_bytes_entropy < RANDOM_BYTES_WANTED) {
+    else if (num_bytes_entropy < RANDOM_ENTROPY_MIN_BYTES) {
         _random_stir_secs = 1;
         log_msg (LOG_INFO, "Enabled PRNG entropy pool enhanced stirring");
     }
@@ -545,8 +538,8 @@ _random_stir_schedule (long jitter_msecs)
 
     msecs = (_random_stir_secs * 1000) + jitter_msecs;
 
-    /*  Perform an exponential backoff up to the maximum timeout.  This allows
-     *    for vigorous stirring of the entropy pool when the daemon is started.
+    /*  Perform an exponential backoff up to the maximum timeout, allowing for
+     *    vigorous stirring of the entropy pool if the initial entropy is low.
      */
     if (_random_stir_secs < RANDOM_STIR_MAX_SECS) {
         int backoff_secs = _random_stir_secs * 2;
