@@ -133,12 +133,12 @@ main (int argc, char *argv[])
     crypto_init ();
     cipher_init_subsystem ();
     md_init_subsystem ();
-    random_init (conf->seed_name);
     create_subkeys (conf);
     conf->gids = gids_create (conf->gids_update_secs, conf->got_group_stat);
     replay_init ();
-    timer_init ();
     sock_create (conf);
+    random_init (conf->seed_name);
+    timer_init ();
     write_pidfile (conf->pidfile_name, conf->got_force);
     workers = work_init ((work_func_t) job_exec, conf->nthreads);
     if (conf->got_mlockall) {
@@ -464,6 +464,8 @@ write_pidfile (const char *pidfile, int got_force)
  *    daemon from starting (e.g., after creating the socket and obtaining
  *    the lock), but before the original parent process terminates (i.e.,
  *    before daemonize_fini()).
+ *  The pidfile's existence signals that munged is ready to accept connections.
+ *    The test suite polls for it.
  */
     char piddir[PATH_MAX];
     char ebuf[1024];

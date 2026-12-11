@@ -84,6 +84,11 @@
 
 static const char *_random_seed_path;   /* seed file to write at shutdown    */
 
+/*  The main thread writes the ID in random_init(), and the timer thread
+ *    writes it in _random_stir_entropy().  No lock guards it.
+ *  random_init() must therefore run before timer_init() creates the timer
+ *    thread, and random_fini() must run after timer_fini() joins it.
+ */
 static long _random_timer_id = 0;       /* timer ID for entropy pool stir    */
 
 static int _random_stir_secs;           /* secs between entropy pool stirs   */
