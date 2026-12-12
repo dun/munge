@@ -102,6 +102,15 @@ crypto_init (void)
         log_err (EMUNGE_SNAFU, LOG_ERR,
             "Failed to initialize Libgcrypt: %s", gcry_strerror (e));
     }
+    /*  Poll before any bytes are added to the entropy pool.  Libgcrypt
+     *    discards bytes added before the first poll.
+     */
+    e = gcry_control (GCRYCTL_FAST_POLL, NULL);
+    if (e) {
+        log_err (EMUNGE_SNAFU, LOG_ERR,
+            "Failed to initialize Libgcrypt entropy pool: %s",
+            gcry_strerror (e));
+    }
 }
 
 
