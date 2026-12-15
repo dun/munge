@@ -53,12 +53,9 @@
  *  Constants
  *****************************************************************************/
 
-/*  Integer for the number of bytes to read from the random number source
- *    device when seeding the PRNG entropy pool.
- *  Note that an upper limit of 256 bytes is imposed when using either
- *    getentropy() or getrandom().
+/*  Integer for the number of bytes to read from the kernel's CSPRNG.
  */
-#define RANDOM_SOURCE_BYTES             128
+#define RANDOM_CSPRNG_BYTES             128
 
 /*  Integer for the number of bytes to read from (and write to) the seed file.
  */
@@ -67,7 +64,7 @@
 /*  Integer for the minimum number of bytes needed to adequately seed the
  *    PRNG entropy pool.
  */
-#define RANDOM_BYTES_MIN                128
+#define RANDOM_ENTROPY_MIN_BYTES        128
 
 /*  Integer for the minimum number of bytes wanted to seed the PRNG entropy
  *    pool.  This is set such that "enhanced stirring" (i.e., starting the PRNG
@@ -142,7 +139,7 @@ random_init (const char *seed_path)
     if (n > 0) {
         num_bytes_entropy += n;
     }
-    if (num_bytes_entropy < RANDOM_BYTES_MIN) {
+    if (num_bytes_entropy < RANDOM_ENTROPY_MIN_BYTES) {
         log_err_or_warn (conf->got_force,
                 "Failed to seed PRNG with sufficient entropy");
     }
@@ -236,7 +233,7 @@ _random_read_entropy_from_kernel (void)
  *  Returns the number of bytes of entropy added, or -1 on error.
  */
     int n;
-    unsigned char buf[RANDOM_SOURCE_BYTES];
+    unsigned char buf[RANDOM_CSPRNG_BYTES];
 
     n = entropy_read_csprng (buf, sizeof buf);
     if (n > 0) {
