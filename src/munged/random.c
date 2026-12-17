@@ -44,6 +44,7 @@
 #include <assert.h>
 #include <errno.h>
 #include <fcntl.h>                      /* open, O_* */
+#include <limits.h>                     /* INT_MAX */
 #include <stddef.h>                     /* size_t */
 #include <string.h>                     /* strerror */
 #include <sys/stat.h>                   /* stat, fstat, lstat, S_* */
@@ -106,14 +107,14 @@ static int _random_read_entropy_from_process (unsigned char *dst,
         size_t dstlen);
 static int _random_read_seed (const char *path, unsigned char *dst,
         size_t dstlen);
-static int _random_write_seed (const char *path, int num_bytes);
+static int _random_write_seed (const char *path, size_t num_bytes);
 static void _random_stir_entropy (void *arg);
 static void _random_stir_schedule (long jitter_msecs);
 
 static void _random_cleanup (void);
-static void _random_add (const void *buf, int n);
-static void _random_bytes (void *buf, int n);
-static void _random_pseudo_bytes (void *buf, int n);
+static void _random_add (const void *buf, size_t n);
+static void _random_bytes (void *buf, size_t n);
+static void _random_pseudo_bytes (void *buf, size_t n);
 
 
 /******************************************************************************
@@ -156,7 +157,7 @@ random_init (const char *seed_path)
         num_bytes_entropy += n;
     }
     if (num_bytes_entropy > 0) {
-        _random_add (buf, num_bytes_entropy);
+        _random_add (buf, (size_t) num_bytes_entropy);
         log_msg (LOG_INFO, "Seeded PRNG with %d byte%s",
                 num_bytes_entropy, (num_bytes_entropy == 1 ? "" : "s"));
     }
@@ -211,9 +212,9 @@ random_fini (void)
 /*  Places [n] bytes of cryptographically-strong pseudo-random data into [buf].
  */
 void
-random_bytes (void *buf, int n)
+random_bytes (void *buf, size_t n)
 {
-    if (!buf || (n <= 0)) {
+    if (!buf || (n == 0)) {
         return;
     }
     _random_bytes (buf, n);
@@ -224,9 +225,9 @@ random_bytes (void *buf, int n)
  *  This should not be used for purposes such as key generation.
  */
 void
-random_pseudo_bytes (void *buf, int n)
+random_pseudo_bytes (void *buf, size_t n)
 {
-    if (!buf || (n <= 0)) {
+    if (!buf || (n == 0)) {
         return;
     }
     _random_pseudo_bytes (buf, n);
@@ -431,20 +432,21 @@ _random_read_seed (const char *path, unsigned char *dst, size_t dstlen)
 
 
 static int
-_random_write_seed (const char *path, int num_bytes)
+_random_write_seed (const char *path, size_t num_bytes)
 {
 /*  Writes 'num_bytes' of random bytes to the seed file specified by 'path'.
  *  Returns the number of bytes written, or -1 on error.
  */
     int rv;
     int fd;
-    int num_left;
-    int num_want;
+    size_t num_left;
+    size_t num_want;
     int n;
     unsigned char buf[RANDOM_SEED_BYTES];
 
     assert (path != NULL);
     assert (num_bytes > 0);
+    assert (num_bytes <= INT_MAX);
 
     do {
         rv = unlink (path);
@@ -465,8 +467,7 @@ _random_write_seed (const char *path, int num_bytes)
     }
     num_left = num_bytes;
     while (num_left > 0) {
-        num_want = ((size_t) num_left < sizeof buf)
-                ? num_left : (int) sizeof buf;
+        num_want = (num_left < sizeof buf) ? num_left : sizeof buf;
         _random_bytes (buf, num_want);
         n = fd_write_n (fd, buf, num_want);
         if (n < 0) {
@@ -474,13 +475,13 @@ _random_write_seed (const char *path, int num_bytes)
                     path, strerror (errno));
             break;
         }
-        num_left -= n;
+        num_left -= (size_t) n;
     }
     if (close (fd) < 0) {
         log_msg (LOG_WARNING, "Failed to close PRNG seed \"%s\": %s",
                 path, strerror (errno));
     }
-    n = num_bytes - num_left;
+    n = (int) (num_bytes - num_left);
     if (n > 0) {
         log_msg (LOG_INFO, "Wrote %d byte%s to PRNG seed \"%s\"",
                 n, (n == 1 ? "" : "s"), path);
@@ -506,7 +507,7 @@ _random_stir_entropy (void *arg)
 
     n = entropy_read_weak (&buf, sizeof buf);
     if (n > 0) {
-        _random_add (&buf, n);
+        _random_add (&buf, (size_t) n);
     }
     /*  The 10 low-order bits jitter the next stir by up to 1023ms.
      */
@@ -565,7 +566,7 @@ _random_cleanup (void)
 
 
 static void
-_random_add (const void *buf, int n)
+_random_add (const void *buf, size_t n)
 {
     gcry_error_t e;
 
@@ -574,7 +575,7 @@ _random_add (const void *buf, int n)
 
     e = gcry_random_add_bytes (buf, n, -1);
     if (e) {
-        log_msg (LOG_WARNING, "Failed to add %d byte%s to entropy pool: %s",
+        log_msg (LOG_WARNING, "Failed to add %zu byte%s to entropy pool: %s",
                 n, (n == 1 ? "" : "s"), gcry_strerror (e));
     }
     gcry_fast_random_poll ();
@@ -582,7 +583,7 @@ _random_add (const void *buf, int n)
 
 
 static void
-_random_bytes (void *buf, int n)
+_random_bytes (void *buf, size_t n)
 {
     assert (buf != NULL);
     assert (n > 0);
@@ -592,7 +593,7 @@ _random_bytes (void *buf, int n)
 
 
 static void
-_random_pseudo_bytes (void *buf, int n)
+_random_pseudo_bytes (void *buf, size_t n)
 {
     assert (buf != NULL);
     assert (n > 0);
@@ -624,24 +625,26 @@ _random_cleanup (void)
 
 
 static void
-_random_add (const void *buf, int n)
+_random_add (const void *buf, size_t n)
 {
     assert (buf != NULL);
     assert (n > 0);
+    assert (n <= INT_MAX);
 
-    RAND_seed (buf, n);
+    RAND_seed (buf, (int) n);
 }
 
 
 static void
-_random_bytes (void *buf, int n)
+_random_bytes (void *buf, size_t n)
 {
     int rv;
 
     assert (buf != NULL);
     assert (n > 0);
+    assert (n <= INT_MAX);
 
-    rv = RAND_bytes (buf, n);
+    rv = RAND_bytes (buf, (int) n);
     if (rv == -1) {
         log_msg (LOG_ERR,
                 "RAND_bytes failed: not supported by OpenSSL RAND method");
@@ -655,12 +658,13 @@ _random_bytes (void *buf, int n)
 
 
 static void
-_random_pseudo_bytes (void *buf, int n)
+_random_pseudo_bytes (void *buf, size_t n)
 {
     int rv;
 
     assert (buf != NULL);
     assert (n > 0);
+    assert (n <= INT_MAX);
 
     /*  RAND_pseudo_bytes() was deprecated in OpenSSL 1.1.0.  Unfortunately,
      *    AC_CHECK_FUNCS(RAND_pseudo_bytes) still sets HAVE_RAND_PSEUDO_BYTES
@@ -673,7 +677,7 @@ _random_pseudo_bytes (void *buf, int n)
      */
 #if HAVE_RAND_PSEUDO_BYTES && (OPENSSL_VERSION_NUMBER < 0x10100000L)
     /*  OpenSSL >= 0.9.5, < 1.1.0  */
-    rv = RAND_pseudo_bytes (buf, n);
+    rv = RAND_pseudo_bytes (buf, (int) n);
     if (rv == -1) {
         log_msg (LOG_ERR, "RAND_pseudo_bytes failed: "
                 "not supported by OpenSSL RAND method");

@@ -229,7 +229,7 @@ enc_init (munge_cred_t c)
     /*  Generate salt.
      */
     c->salt_len = MUNGE_CRED_SALT_LEN;
-    random_pseudo_bytes (c->salt, c->salt_len);
+    random_pseudo_bytes (c->salt, (size_t) c->salt_len);
 
     /*  Generate cipher initialization vector (if needed).
      */
@@ -245,7 +245,7 @@ enc_init (munge_cred_t c)
         }
         if (c->iv_len > 0) {
             assert ((size_t) c->iv_len <= sizeof c->iv);
-            random_pseudo_bytes (c->iv, c->iv_len);
+            random_pseudo_bytes (c->iv, (size_t) c->iv_len);
         }
     }
     return 0;

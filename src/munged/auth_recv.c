@@ -723,7 +723,7 @@ _name_auth_pipe (char **pipe_name_p)
     if (!(dst = malloc (dst_len))) {
         goto err;
     }
-    random_pseudo_bytes (nonce_bin, nonce_bin_len);
+    random_pseudo_bytes (nonce_bin, (size_t) nonce_bin_len);
     if (!(strbin2hex (nonce_asc, nonce_asc_len, nonce_bin, nonce_bin_len))) {
         goto err;
     }
