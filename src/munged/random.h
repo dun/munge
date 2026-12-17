@@ -29,9 +29,9 @@
 #define MUNGE_RANDOM_H
 
 
-int random_init (const char *seed_path);
+void random_init (const char *seed_path);
 
-void random_fini (const char *seed_path);
+void random_fini (void);
 
 void random_add (const void *buf, int n);
 

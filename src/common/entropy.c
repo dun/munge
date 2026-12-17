@@ -33,6 +33,7 @@
 #include "fd.h"
 #include "log.h"
 
+#include <assert.h>
 #include <errno.h>
 #include <fcntl.h>                      /* open, O_* */
 #include <stddef.h>                     /* size_t */
@@ -166,7 +167,8 @@ entropy_read_csprng (void *dst, size_t dstlen)
 }
 
 /**
- *  Read weak entropy into [dst].
+ *  Read up to [dstlen] bytes of weak entropy into [dst].  Write at most
+ *  ENTROPY_WEAK_MAX_SIZE bytes.
  *
  *  This entropy comes from sources independent of the kernel's CSPRNG
  *  and may be of lower quality and not uniformly distributed.
@@ -175,12 +177,13 @@ entropy_read_csprng (void *dst, size_t dstlen)
  *  distribute entropy that may reside primarily in the low-order bits.
  *  Spin the wheel of entropy and win a prize!
  *
- *  Return 0 on success, or -1 on error (with errno set).
+ *  Return the number of bytes read, or -1 on error (with errno set).
  */
 int
-entropy_read_weak (unsigned long *dst)
+entropy_read_weak (void *dst, size_t dstlen)
 {
     unsigned long e = 0;
+    size_t len;
 
     if (dst == NULL) {
         errno = EINVAL;
@@ -252,8 +255,15 @@ entropy_read_weak (unsigned long *dst)
         }
     }
 #endif /* HAVE_GETLOADAVG */
-    *dst = e;
-    return 0;
+
+    /*  Verify the accumulator holds ENTROPY_WEAK_MAX_SIZE bytes.
+     *  This should be a static_assert() but the codebase targets C99, not C11.
+     */
+    assert (ENTROPY_WEAK_MAX_SIZE <= sizeof e);
+
+    len = (dstlen < ENTROPY_WEAK_MAX_SIZE) ? dstlen : ENTROPY_WEAK_MAX_SIZE;
+    memcpy (dst, &e, len);
+    return (int) len;
 }
 
 /**

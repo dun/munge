@@ -133,17 +133,12 @@ main (int argc, char *argv[])
     crypto_init ();
     cipher_init_subsystem ();
     md_init_subsystem ();
-    if (random_init (conf->seed_name) < 0) {
-        if (conf->seed_name) {
-            free (conf->seed_name);
-            conf->seed_name = NULL;
-        }
-    }
     create_subkeys (conf);
     conf->gids = gids_create (conf->gids_update_secs, conf->got_group_stat);
     replay_init ();
-    timer_init ();
     sock_create (conf);
+    random_init (conf->seed_name);
+    timer_init ();
     write_pidfile (conf->pidfile_name, conf->got_force);
     workers = work_init ((work_func_t) job_exec, conf->nthreads);
     if (conf->got_mlockall) {
@@ -160,7 +155,7 @@ main (int argc, char *argv[])
     replay_fini ();
     gids_destroy (conf->gids);
     hash_drop_memory ();
-    random_fini (conf->seed_name);
+    random_fini ();
     crypto_fini ();
     destroy_conf (conf, 1);
 
@@ -469,6 +464,8 @@ write_pidfile (const char *pidfile, int got_force)
  *    daemon from starting (e.g., after creating the socket and obtaining
  *    the lock), but before the original parent process terminates (i.e.,
  *    before daemonize_fini()).
+ *  The pidfile's existence signals that munged is ready to accept connections.
+ *    The test suite polls for it.
  */
     char piddir[PATH_MAX];
     char ebuf[1024];
