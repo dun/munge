@@ -208,18 +208,6 @@ random_fini (void)
 }
 
 
-/*  Adds [n] bytes of entropy from [buf] to the PRNG entropy pool.
- */
-void
-random_add (const void *buf, int n)
-{
-    if (!buf || (n <= 0)) {
-        return;
-    }
-    _random_add (buf, n);
-}
-
-
 /*  Places [n] bytes of cryptographically-strong pseudo-random data into [buf].
  */
 void
