@@ -281,7 +281,8 @@ _random_read_entropy_from_file (const char *path, unsigned char *dst,
     int n;
     char dir[PATH_MAX];
     char ebuf[1024];
-    int rv;
+    int rv_secure;
+    int rv_unlink;
 
     assert (dst != NULL);
 
@@ -295,12 +296,13 @@ _random_read_entropy_from_file (const char *path, unsigned char *dst,
                 "Failed to determine dirname of PRNG seed \"%s\"", path);
     }
 
-    n = path_is_secure (dir, ebuf, sizeof ebuf, PATH_SECURITY_NO_FLAGS);
-    if (n < 0) {
+    rv_secure = path_is_secure (dir, ebuf, sizeof ebuf,
+            PATH_SECURITY_NO_FLAGS);
+    if (rv_secure < 0) {
         log_err (EMUNGE_SNAFU, LOG_ERR,
                 "Failed to check PRNG seed dir \"%s\": %s", dir, ebuf);
     }
-    else if (n == 0) {
+    else if (rv_secure == 0) {
         log_err_or_warn (conf->got_force,
                 "PRNG seed dir is insecure: %s", ebuf);
     }
@@ -312,20 +314,20 @@ _random_read_entropy_from_file (const char *path, unsigned char *dst,
     n = is_path_secure ? _random_read_seed (path, dst, len) : -1;
     if (n < 0) {
         do {
-            rv = unlink (path);
-        } while ((rv < 0) && (errno == EINTR));
+            rv_unlink = unlink (path);
+        } while ((rv_unlink < 0) && (errno == EINTR));
 
-        if ((rv < 0) && (errno != ENOENT)) {
+        if ((rv_unlink < 0) && (errno != ENOENT)) {
             log_msg (LOG_WARNING,
                     "Failed to remove insecure PRNG seed \"%s\": %s",
                     path, strerror (errno));
         }
-        else if (rv == 0) {
+        else if (rv_unlink == 0) {
             log_msg (LOG_INFO, "Removed insecure PRNG seed \"%s\"", path);
         }
         n = 0;
     }
-    return !is_path_secure ? -1 : n;
+    return is_path_secure ? n : -1;
 }
 
 
@@ -434,7 +436,7 @@ _random_read_seed (const char *path, unsigned char *dst, size_t dstlen)
         log_msg (LOG_WARNING, "Failed to close PRNG seed \"%s\": %s",
                 path, strerror (errno));
     }
-    return !is_valid ? -1 : n;
+    return is_valid ? n : -1;
 }
 
 
