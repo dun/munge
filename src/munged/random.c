@@ -78,6 +78,13 @@
  */
 #define RANDOM_STIR_MAX_SECS            131072
 
+/*  Integer for the exclusive upper bound of the stir jitter in milliseconds.
+ *    A jitter of 0 to (RANDOM_STIR_JITTER_MSECS - 1) milliseconds delays
+ *    each stir of the PRNG entropy pool after the first.  The jitter comes
+ *    from two bytes of weak entropy, so the bound must not exceed 65536.
+ */
+#define RANDOM_STIR_JITTER_MSECS        1024
+
 
 /******************************************************************************
  *  Private Data
@@ -496,8 +503,9 @@ _random_stir_entropy (void *arg)
 /*  Stirs the entropy pool by mixing in new entropy, then schedules the next
  *    stir.
  */
-    unsigned long buf = 0;
-    int n;
+    unsigned char buf[RANDOM_WEAK_BYTES] = {0};
+    int num_bytes;
+    long jitter_msecs;
 
     (void) arg;                         /* unused; required by callback_f */
 
@@ -505,13 +513,17 @@ _random_stir_entropy (void *arg)
 
     log_msg (LOG_DEBUG, "Stirring PRNG entropy pool");
 
-    n = entropy_read_weak (&buf, sizeof buf);
-    if (n > 0) {
-        _random_add (&buf, (size_t) n);
+    num_bytes = entropy_read_weak (buf, sizeof buf);
+    if (num_bytes > 0) {
+        _random_add (buf, (size_t) num_bytes);
     }
-    /*  The 10 low-order bits jitter the next stir by up to 1023ms.
+    /*  Use two bytes of the weak entropy to jitter the next stir by less than
+     *    RANDOM_STIR_JITTER_MSECS milliseconds.
      */
-    _random_stir_schedule ((long) (buf & 0x3FF));
+    assert (RANDOM_WEAK_BYTES >= 2);
+    assert (RANDOM_STIR_JITTER_MSECS <= (1L << 16));
+    jitter_msecs = (buf[0] | (buf[1] << 8)) % RANDOM_STIR_JITTER_MSECS;
+    _random_stir_schedule (jitter_msecs);
 }
 
 
