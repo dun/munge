@@ -271,10 +271,9 @@ _random_read_entropy_from_file (const char *path, unsigned char *dst,
 /*  Reads up to RANDOM_SEED_BYTES of entropy from the seed file specified by
  *    'path' into 'dst', bounded by 'dstlen'.
  *  Removes the seed file if it cannot be opened or fails its checks, or
- *    without reading it if --force accepts an insecure seed dir.
- *  Returns the number of bytes read (0 if the seed file is missing, empty,
- *    unreadable, or removed from a secure dir), or -1 if the seed dir is
- *    insecure or 'path' is NULL or empty.
+ *    without reading it if the seed dir is not secure.
+ *  Returns the number of bytes read, or -1 if 'path' is invalid or the
+ *    seed dir is not secure.
  */
     int is_path_secure = 0;
     size_t len;
@@ -292,19 +291,19 @@ _random_read_entropy_from_file (const char *path, unsigned char *dst,
     }
 
     if (path_dirname (path, dir, sizeof dir) < 0) {
-        log_err (EMUNGE_SNAFU, LOG_ERR,
+        log_msg (LOG_WARNING,
                 "Failed to determine dirname of PRNG seed \"%s\"", path);
+        return -1;
     }
 
     rv_secure = path_is_secure (dir, ebuf, sizeof ebuf,
             PATH_SECURITY_NO_FLAGS);
     if (rv_secure < 0) {
-        log_err (EMUNGE_SNAFU, LOG_ERR,
+        log_msg (LOG_WARNING,
                 "Failed to check PRNG seed dir \"%s\": %s", dir, ebuf);
     }
     else if (rv_secure == 0) {
-        log_err_or_warn (conf->got_force,
-                "PRNG seed dir is insecure: %s", ebuf);
+        log_msg (LOG_WARNING, "PRNG seed dir is insecure: %s", ebuf);
     }
     else {
         is_path_secure = 1;

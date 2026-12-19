@@ -36,24 +36,13 @@ test_expect_success 'seedfile written on exit' '
     grep "Info:.* Wrote .* to PRNG seed" "${MUNGE_LOGFILE}"
 '
 
-# Check for an error when the seedfile dir is writable by other without the
-#   sticky bit set.
+# Check that the seedfile is not written when munged stops if the seedfile dir
+#   is writable by other without the sticky bit set.
 #
-test_expect_success 'seedfile dir writable by other failure' '
-    chmod 0707 "${MUNGE_SEEDDIR}" &&
-    test_must_fail munged_start &&
-    chmod 0755 "${MUNGE_SEEDDIR}" &&
-    grep "Error:.* PRNG seed dir is insecure" "${MUNGE_LOGFILE}"
-'
-
-# Check if the error can be overridden when the seedfile dir is writable by
-#   other without the sticky bit set.
-# The seedfile must not be written to an insecure dir when munged stops.
-#
-test_expect_success 'seedfile dir writable by other override' '
+test_expect_success 'seedfile not written to dir writable by other' '
     rm -f "${MUNGE_SEEDFILE}" &&
     chmod 0707 "${MUNGE_SEEDDIR}" &&
-    munged_start --force &&
+    munged_start &&
     munged_stop &&
     chmod 0755 "${MUNGE_SEEDDIR}" &&
     grep "Warning:.* PRNG seed dir is insecure" "${MUNGE_LOGFILE}" &&
@@ -61,17 +50,17 @@ test_expect_success 'seedfile dir writable by other override' '
     ! grep "Wrote .* to PRNG seed" "${MUNGE_LOGFILE}"
 '
 
-# Check that overriding the error for a seedfile dir writable by other without
-#   the sticky bit set removes the seedfile.
+# Check that a seedfile in a seedfile dir writable by other without the sticky
+#   bit set is removed without being read.
 # The seeded byte count stays below 1024 unless the 1024-byte seedfile is added
 #   to the PRNG.
 #
-test_expect_success 'seedfile dir writable by other override removes seed' '
+test_expect_success 'seedfile in dir writable by other removed unread' '
     local n &&
     dd if=/dev/zero of="${MUNGE_SEEDFILE}" bs=1024 count=1 2>/dev/null &&
     chmod 0600 "${MUNGE_SEEDFILE}" &&
     chmod 0707 "${MUNGE_SEEDDIR}" &&
-    munged_start --force &&
+    munged_start &&
     munged_stop &&
     chmod 0755 "${MUNGE_SEEDDIR}" &&
     grep "Info:.* Removed insecure PRNG seed" "${MUNGE_LOGFILE}" &&
@@ -81,10 +70,24 @@ test_expect_success 'seedfile dir writable by other override removes seed' '
     test ! -f "${MUNGE_SEEDFILE}"
 '
 
+# Check that the seedfile is not written when munged stops if the seedfile dir
+#   is missing when munged starts, even if the dir has been created by then.
+#
+test_expect_success 'seedfile not written to dir missing at start' '
+    rm -rf "${MUNGE_SEEDDIR}/missing" &&
+    munged_start --seed-file="${MUNGE_SEEDDIR}/missing/seed" &&
+    mkdir -m 0755 "${MUNGE_SEEDDIR}/missing" &&
+    munged_stop &&
+    grep "Warning:.* Failed to check PRNG seed dir" "${MUNGE_LOGFILE}" &&
+    test ! -f "${MUNGE_SEEDDIR}/missing/seed" &&
+    ! grep "Wrote .* to PRNG seed" "${MUNGE_LOGFILE}" &&
+    rmdir "${MUNGE_SEEDDIR}/missing"
+'
+
 # Check that the seedfile is written when the seedfile dir is writable by other
 #   with the sticky bit set.
 #
-test_expect_success 'seedfile dir writable by other with sticky bit' '
+test_expect_success 'seedfile written to sticky dir writable by other' '
     rm -f "${MUNGE_SEEDFILE}" &&
     chmod 1707 "${MUNGE_SEEDDIR}" &&
     munged_start &&
@@ -115,12 +118,10 @@ test_expect_success 'seedfile dir writable by other with sticky bit' '
 # seedfile ignored when writable by other
 # seedfile dir owned by root
 # seedfile dir owned by euid
-# seedfile dir owned by other failure
-# seedfile dir owned by other override
+# seedfile not written to dir owned by other
 # seedfile dir writable by trusted group
-# seedfile dir writable by untrusted group failure
-# seedfile dir writable by group failure
-# seedfile dir writable by group override
+# seedfile not written to dir writable by untrusted group
+# seedfile not written to dir writable by group
 # seedfile dir writable by group with sticky bit
 # seedfile 0600 perms (without trusted group) (test w/ 0 umask)
 # seedfile 0660 perms with trusted group (test w/ 0 umask)
