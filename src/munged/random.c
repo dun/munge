@@ -64,24 +64,24 @@
 #define RANDOM_SEED_BYTES               1024
 
 /*  Integer for the number of bytes of weak entropy read from sources related
- *    to the process.
+ *  to the process.
  */
 #define RANDOM_WEAK_BYTES               ENTROPY_WEAK_MAX_SIZE
 
 /*  Integer for the minimum number of bytes needed to adequately seed the PRNG
- *    entropy pool.  Below this, munged fails to start unless --force is given.
+ *  entropy pool.  Below this, munged fails to start unless --force is given.
  */
 #define RANDOM_ENTROPY_MIN_BYTES        256
 
 /*  Integer for the maximum number of seconds between stirrings of the PRNG
- *    entropy pool.  If set to 0, entropy pool stirrings will be disabled.
+ *  entropy pool.  A value of 0 disables stirring.
  */
 #define RANDOM_STIR_MAX_SECS            131072
 
 /*  Integer for the exclusive upper bound of the stir jitter in milliseconds.
- *    A jitter of 0 to (RANDOM_STIR_JITTER_MSECS - 1) milliseconds delays
- *    each stir of the PRNG entropy pool after the first.  The jitter comes
- *    from two bytes of weak entropy, so the bound must not exceed 65536.
+ *  A jitter of 0 to (RANDOM_STIR_JITTER_MSECS - 1) milliseconds delays
+ *  each stir of the PRNG entropy pool after the first.  The jitter comes
+ *  from two bytes of weak entropy, so the bound must not exceed 65536.
  */
 #define RANDOM_STIR_JITTER_MSECS        1024
 
@@ -93,9 +93,9 @@
 static const char *_random_seed_path;   /* seed file to write at shutdown    */
 
 /*  The main thread writes the ID in random_init(), and the timer thread
- *    writes it in _random_stir_entropy().  No lock guards it.
- *  random_init() must therefore run before timer_init() creates the timer
- *    thread, and random_fini() must run after timer_fini() joins it.
+ *  writes it in _random_stir_entropy().  No lock guards it.  random_init()
+ *  must therefore run before timer_init() creates the timer thread, and
+ *  random_fini() must run after timer_fini() joins it.
  */
 static long _random_timer_id = 0;       /* timer ID for entropy pool stir    */
 
@@ -128,10 +128,20 @@ static void _random_pseudo_bytes (void *buf, size_t n);
  *  Public Functions
  *****************************************************************************/
 
-/*  Initializes the PRNG from [seed_path] and other sources.
- *  The seed file is written at shutdown only if its directory passes the
- *    security check here.
+/**
+ *  Initialize the PRNG from the kernel's CSPRNG, the seed file at [seed_path],
+ *  and weak entropy from the process.
+ *
+ *  Exit if the PRNG gets fewer than RANDOM_ENTROPY_MIN_BYTES, unless --force
+ *  is given.
+ *
+ *  Record [seed_path] for random_fini() only if the seed dir is secure.
  *  [seed_path] must remain valid until random_fini() is called.
+ *
+ *  Schedule the first stir of the entropy pool unless stirring is disabled.
+ *
+ *  Note: random_init() should be called before timer_init(), since no lock
+ *  guards the stir timer ID.
  */
 void
 random_init (const char *seed_path)
@@ -142,8 +152,8 @@ random_init (const char *seed_path)
     int n;
 
     /*  Add all sources with one _random_add().  As of OpenSSL 3.0, each call
-     *    reseeds the PRNG, which draws fresh entropy from its seed source,
-     *    and each reseed can be costly.
+     *  reseeds the PRNG, which draws fresh entropy from its seed source,
+     *  and each reseed can be costly.
      */
     n = _random_read_entropy_from_kernel (buf + num_bytes_entropy,
             sizeof buf - (size_t) num_bytes_entropy);
@@ -176,8 +186,8 @@ random_init (const char *seed_path)
     }
     /*  Compute the initial time interval for stirring the entropy pool.
      *  With --force, startup can continue below the minimum amount of entropy.
-     *    In that case, start the interval at 1 second for "enhanced stirring".
-     *    Otherwise, stir at the max interval.
+     *  In that case, start the interval at 1 second for "enhanced stirring".
+     *  Otherwise, stir at the max interval.
      */
     if (conf->got_benchmark || (RANDOM_STIR_MAX_SECS <= 0)) {
         _random_stir_secs = 0;
@@ -199,8 +209,14 @@ random_init (const char *seed_path)
 }
 
 
-/*  Shuts down the PRNG, writing the state of the entropy pool to the seed file
- *    recorded by random_init(), if any.
+/**
+ *  Shut down the PRNG.
+ *
+ *  Cancel the stir timer.  Write RANDOM_SEED_BYTES of PRNG output to the seed
+ *  file recorded by random_init(), if any.
+ *
+ *  Note: random_fini() should be called after timer_fini(), since no lock
+ *  guards the stir timer ID.
  */
 void
 random_fini (void)
@@ -216,7 +232,8 @@ random_fini (void)
 }
 
 
-/*  Places [n] bytes of cryptographically-strong pseudo-random data into [buf].
+/**
+ *  Write [n] bytes of cryptographically-strong pseudo-random data into [buf].
  */
 void
 random_bytes (void *buf, size_t n)
@@ -228,8 +245,11 @@ random_bytes (void *buf, size_t n)
 }
 
 
-/*  Places [n] bytes of pseudo-random data into [buf].
- *  This should not be used for purposes such as key generation.
+/**
+ *  Write [n] bytes of pseudo-random data into [buf].
+ *
+ *  Note: Use random_pseudo_bytes() for values such as salts, IVs, and nonces.
+ *  Use random_bytes() for keys.
  */
 void
 random_pseudo_bytes (void *buf, size_t n)
@@ -245,13 +265,15 @@ random_pseudo_bytes (void *buf, size_t n)
  *  Private Functions (Common)
  *****************************************************************************/
 
+/**
+ *  Read up to RANDOM_CSPRNG_BYTES of entropy from the kernel's CSPRNG into
+ *  [dst], bounded by [dstlen].
+ *
+ *  Return the number of bytes read, or -1 on error.
+ */
 static int
 _random_read_entropy_from_kernel (unsigned char *dst, size_t dstlen)
 {
-/*  Reads up to RANDOM_CSPRNG_BYTES of entropy from the kernel's CSPRNG into
- *    'dst', bounded by 'dstlen'.
- *  Returns the number of bytes read, or -1 on error.
- */
     size_t len;
 
     assert (dst != NULL);
@@ -264,17 +286,20 @@ _random_read_entropy_from_kernel (unsigned char *dst, size_t dstlen)
 }
 
 
+/**
+ *  Read up to RANDOM_SEED_BYTES of entropy from the seed file at [path] into
+ *  [dst], bounded by [dstlen].
+ *
+ *  Remove the seed file if _random_read_seed() cannot open it or rejects it.
+ *  If the seed dir is not secure, remove the seed file without reading it.
+ *
+ *  Return the number of bytes read, or -1 if [path] is invalid or the seed
+ *  dir is not secure.
+ */
 static int
 _random_read_entropy_from_file (const char *path, unsigned char *dst,
         size_t dstlen)
 {
-/*  Reads up to RANDOM_SEED_BYTES of entropy from the seed file specified by
- *    'path' into 'dst', bounded by 'dstlen'.
- *  Removes the seed file if it cannot be opened or fails its checks, or
- *    without reading it if the seed dir is not secure.
- *  Returns the number of bytes read, or -1 if 'path' is invalid or the
- *    seed dir is not secure.
- */
     int is_path_secure = 0;
     size_t len;
     int n;
@@ -330,13 +355,15 @@ _random_read_entropy_from_file (const char *path, unsigned char *dst,
 }
 
 
+/**
+ *  Read up to RANDOM_WEAK_BYTES of weak entropy from sources related to the
+ *  process into [dst], bounded by [dstlen].
+ *
+ *  Return the number of bytes read, or -1 on error.
+ */
 static int
 _random_read_entropy_from_process (unsigned char *dst, size_t dstlen)
 {
-/*  Reads up to RANDOM_WEAK_BYTES of entropy from sources related to the
- *    process into 'dst', bounded by 'dstlen'.
- *  Returns the number of bytes read, or -1 on error.
- */
     size_t len;
 
     assert (dst != NULL);
@@ -349,15 +376,19 @@ _random_read_entropy_from_process (unsigned char *dst, size_t dstlen)
 }
 
 
+/**
+ *  Read up to [dstlen] bytes from the seed file at [path] into [dst].
+ *
+ *  Accept the seed file only if it is a regular file, not a symbolic link,
+ *  owned by the effective UID, and not readable or writable by group or other.
+ *
+ *  Return the number of bytes read, or 0 if the seed file is missing or on a
+ *  read error.  Return -1 if the seed file cannot be opened or is not
+ *  accepted.
+ */
 static int
 _random_read_seed (const char *path, unsigned char *dst, size_t dstlen)
 {
-/*  Reads up to 'dstlen' bytes from the seed file specified by 'path' into
- *    'dst'.
- *  Returns the number of bytes read (0 if the seed file is missing or on a
- *    read error), or -1 if the seed file cannot be opened or fails its
- *    checks.
- */
     int fd;
     int is_symlink;
     int is_valid = 0;
@@ -371,9 +402,9 @@ _random_read_seed (const char *path, unsigned char *dst, size_t dstlen)
         return 0;
     }
 
-    /*  Do not allow symbolic links in 'path' since the parent directories in
-     *    the path of the actual file have not been checked to ensure they are
-     *    secure.
+    /*  Do not allow symbolic links in [path] since the parent directories in
+     *  the path of the actual file have not been checked to ensure they are
+     *  secure.
      */
     is_symlink = (lstat (path, &st) == 0) ? S_ISLNK (st.st_mode) : 0;
     if (is_symlink) {
@@ -439,12 +470,15 @@ _random_read_seed (const char *path, unsigned char *dst, size_t dstlen)
 }
 
 
+/**
+ *  Write [num_bytes] of PRNG output to the seed file at [path].
+ *
+ *  Return the number of bytes written, or -1 if the seed file cannot be opened
+ *  for writing.
+ */
 static int
 _random_write_seed (const char *path, size_t num_bytes)
 {
-/*  Writes 'num_bytes' of random bytes to the seed file specified by 'path'.
- *  Returns the number of bytes written, or -1 on error.
- */
     int rv;
     int fd;
     size_t num_left;
@@ -498,12 +532,12 @@ _random_write_seed (const char *path, size_t num_bytes)
 }
 
 
+/**
+ *  Stir the entropy pool by mixing in weak entropy.  Schedule the next stir.
+ */
 static void
 _random_stir_entropy (void *arg)
 {
-/*  Stirs the entropy pool by mixing in new entropy, then schedules the next
- *    stir.
- */
     unsigned char buf[RANDOM_WEAK_BYTES] = {0};
     int num_bytes;
     long jitter_msecs;
@@ -519,7 +553,7 @@ _random_stir_entropy (void *arg)
         _random_add (buf, (size_t) num_bytes);
     }
     /*  Use two bytes of the weak entropy to jitter the next stir by less than
-     *    RANDOM_STIR_JITTER_MSECS milliseconds.
+     *  RANDOM_STIR_JITTER_MSECS milliseconds.
      */
     assert (RANDOM_WEAK_BYTES >= 2);
     assert (RANDOM_STIR_JITTER_MSECS <= (1L << 16));
@@ -528,16 +562,21 @@ _random_stir_entropy (void *arg)
 }
 
 
+/**
+ *  Schedule a stir of the entropy pool in "_random_stir_secs" seconds plus
+ *  [jitter_msecs] milliseconds.
+ *
+ *  Each stir mixes the current time into the entropy pool as part of its weak
+ *  entropy.  [jitter_msecs] makes the time of each later stir harder to
+ *  predict.
+ *
+ *  Perform an exponential backoff (up to RANDOM_STIR_MAX_SECS) for the next
+ *  stir, allowing for vigorous stirring of the entropy pool if the initial
+ *  entropy is low.
+ */
 static void
 _random_stir_schedule (long jitter_msecs)
 {
-/*  Schedules a stir of the entropy pool after _random_stir_secs seconds,
- *    delayed by a further 'jitter_msecs' milliseconds.  The jitter makes the
- *    time of each later stir harder to predict, and the stir mixes in the
- *    current time.
- *  Doubles _random_stir_secs (up to RANDOM_STIR_MAX_SECS) for the next stir
- *    before setting the timer.
- */
     long msecs;
 
     assert (RANDOM_STIR_MAX_SECS > 0);
@@ -545,9 +584,6 @@ _random_stir_schedule (long jitter_msecs)
 
     msecs = (_random_stir_secs * 1000) + jitter_msecs;
 
-    /*  Perform an exponential backoff up to the maximum timeout, allowing for
-     *    vigorous stirring of the entropy pool if the initial entropy is low.
-     */
     if (_random_stir_secs < RANDOM_STIR_MAX_SECS) {
         int backoff_secs = _random_stir_secs * 2;
         _random_stir_secs = (backoff_secs < RANDOM_STIR_MAX_SECS)
@@ -679,14 +715,12 @@ _random_pseudo_bytes (void *buf, size_t n)
     assert (n > 0);
     assert (n <= INT_MAX);
 
-    /*  RAND_pseudo_bytes() was deprecated in OpenSSL 1.1.0.  Unfortunately,
-     *    AC_CHECK_FUNCS(RAND_pseudo_bytes) still sets HAVE_RAND_PSEUDO_BYTES
-     *    since the function exists (albeit with the "deprecated" attribute).
-     *    This results in a deprecated-declarations warning when compiling
-     *    against OpenSSL >1.1.0.  And that warning will break the build if
-     *    "-Werror" is specified (as is the case for the Travis CI build).
-     *  The check for OPENSSL_VERSION_NUMBER from <openssl/opensslv.h>
-     *    handles this case.
+    /*  OpenSSL 1.1.0 deprecates RAND_pseudo_bytes() but keeps the function, so
+     *  configure still sets HAVE_RAND_PSEUDO_BYTES.  Against OpenSSL 1.1.0 or
+     *  later, the compiler warns about a call to RAND_pseudo_bytes() with
+     *  "-Wdeprecated-declarations", and "-Werror" turns that warning into an
+     *  error.  Call RAND_pseudo_bytes() only before OpenSSL 1.1.0, and
+     *  _random_bytes() otherwise.
      */
 #if HAVE_RAND_PSEUDO_BYTES && (OPENSSL_VERSION_NUMBER < 0x10100000L)
     /*  OpenSSL >= 0.9.5, < 1.1.0  */
