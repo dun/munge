@@ -57,7 +57,7 @@
 
 /*  Integer for the number of bytes to read from the kernel's CSPRNG.
  */
-#define RANDOM_CSPRNG_BYTES             128
+#define RANDOM_CSPRNG_BYTES             ENTROPY_CSPRNG_GUARANTEED_SIZE
 
 /*  Integer for the number of bytes to read from (and write to) the seed file.
  */
@@ -71,7 +71,7 @@
 /*  Integer for the minimum number of bytes needed to adequately seed the PRNG
  *    entropy pool.  Below this, munged fails to start unless --force is given.
  */
-#define RANDOM_ENTROPY_MIN_BYTES        128
+#define RANDOM_ENTROPY_MIN_BYTES        256
 
 /*  Integer for the maximum number of seconds between stirrings of the PRNG
  *    entropy pool.  If set to 0, entropy pool stirrings will be disabled.
