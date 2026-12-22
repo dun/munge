@@ -24,7 +24,6 @@
  *  <https://www.gnu.org/licenses/>.
  *****************************************************************************/
 
-
 #if HAVE_CONFIG_H
 #include <config.h>
 #endif /* HAVE_CONFIG_H */
@@ -50,10 +49,9 @@
 #include <sys/stat.h>                   /* stat, fstat, lstat, S_* */
 #include <unistd.h>                     /* close, geteuid, unlink */
 
-
 /******************************************************************************
  *  Constants
- *****************************************************************************/
+ */
 
 /*  Integer for the number of bytes to read from the kernel's CSPRNG.
  */
@@ -85,10 +83,9 @@
  */
 #define RANDOM_STIR_JITTER_MSECS        1024
 
-
 /******************************************************************************
  *  Private Data
- *****************************************************************************/
+ */
 
 static const char *_random_seed_path;   /* seed file to write at shutdown    */
 
@@ -101,10 +98,9 @@ static long _random_timer_id = 0;       /* timer ID for entropy pool stir    */
 
 static int _random_stir_secs;           /* secs between entropy pool stirs   */
 
-
 /******************************************************************************
- *  Private Prototypes
- *****************************************************************************/
+ *  Prototypes
+ */
 
 static int _random_read_entropy_from_kernel (unsigned char *dst,
         size_t dstlen);
@@ -123,10 +119,9 @@ static void _random_add (const void *buf, size_t n);
 static void _random_bytes (void *buf, size_t n);
 static void _random_pseudo_bytes (void *buf, size_t n);
 
-
 /******************************************************************************
- *  Public Functions
- *****************************************************************************/
+ *  Functions
+ */
 
 /**
  *  Initialize the PRNG from the kernel's CSPRNG, the seed file at [seed_path],
@@ -200,14 +195,12 @@ random_init (const char *seed_path)
     else {
         _random_stir_secs = RANDOM_STIR_MAX_SECS;
     }
-
     /*  Schedule the first stir of the entropy pool.
      */
     if (_random_stir_secs > 0) {
         _random_stir_schedule (0);
     }
 }
-
 
 /**
  *  Shut down the PRNG.
@@ -231,7 +224,6 @@ random_fini (void)
     _random_cleanup ();
 }
 
-
 /**
  *  Write [n] bytes of cryptographically-strong pseudo-random data into [buf].
  */
@@ -243,7 +235,6 @@ random_bytes (void *buf, size_t n)
     }
     _random_bytes (buf, n);
 }
-
 
 /**
  *  Write [n] bytes of pseudo-random data into [buf].
@@ -260,10 +251,9 @@ random_pseudo_bytes (void *buf, size_t n)
     _random_pseudo_bytes (buf, n);
 }
 
-
 /******************************************************************************
- *  Private Functions (Common)
- *****************************************************************************/
+ *  Common Functions
+ */
 
 /**
  *  Read up to RANDOM_CSPRNG_BYTES of entropy from the kernel's CSPRNG into
@@ -284,7 +274,6 @@ _random_read_entropy_from_kernel (unsigned char *dst, size_t dstlen)
     }
     return entropy_read_csprng (dst, len);
 }
-
 
 /**
  *  Read up to RANDOM_SEED_BYTES of entropy from the seed file at [path] into
@@ -314,13 +303,11 @@ _random_read_entropy_from_file (const char *path, unsigned char *dst,
         errno = EINVAL;
         return -1;
     }
-
     if (path_dirname (path, dir, sizeof dir) < 0) {
         log_msg (LOG_WARNING,
                 "Failed to determine dirname of PRNG seed \"%s\"", path);
         return -1;
     }
-
     rv_secure = path_is_secure (dir, ebuf, sizeof ebuf,
             PATH_SECURITY_NO_FLAGS);
     if (rv_secure < 0) {
@@ -333,7 +320,6 @@ _random_read_entropy_from_file (const char *path, unsigned char *dst,
     else {
         is_path_secure = 1;
     }
-
     len = (dstlen < RANDOM_SEED_BYTES) ? dstlen : RANDOM_SEED_BYTES;
     n = is_path_secure ? _random_read_seed (path, dst, len) : -1;
     if (n < 0) {
@@ -354,7 +340,6 @@ _random_read_entropy_from_file (const char *path, unsigned char *dst,
     return is_path_secure ? n : -1;
 }
 
-
 /**
  *  Read up to RANDOM_WEAK_BYTES of weak entropy from sources related to the
  *  process into [dst], bounded by [dstlen].
@@ -374,7 +359,6 @@ _random_read_entropy_from_process (unsigned char *dst, size_t dstlen)
     }
     return entropy_read_weak (dst, len);
 }
-
 
 /**
  *  Read up to [dstlen] bytes from the seed file at [path] into [dst].
@@ -401,7 +385,6 @@ _random_read_seed (const char *path, unsigned char *dst, size_t dstlen)
     if (dstlen == 0) {
         return 0;
     }
-
     /*  Do not allow symbolic links in [path] since the parent directories in
      *  the path of the actual file have not been checked to ensure they are
      *  secure.
@@ -469,7 +452,6 @@ _random_read_seed (const char *path, unsigned char *dst, size_t dstlen)
     return is_valid ? n : -1;
 }
 
-
 /**
  *  Write [num_bytes] of PRNG output to the seed file at [path].
  *
@@ -531,7 +513,6 @@ _random_write_seed (const char *path, size_t num_bytes)
     return n;
 }
 
-
 /**
  *  Stir the entropy pool by mixing in weak entropy.  Schedule the next stir.
  */
@@ -560,7 +541,6 @@ _random_stir_entropy (void *arg)
     jitter_msecs = (buf[0] | (buf[1] << 8)) % RANDOM_STIR_JITTER_MSECS;
     _random_stir_schedule (jitter_msecs);
 }
-
 
 /**
  *  Schedule a stir of the entropy pool in "_random_stir_secs" seconds plus
@@ -598,10 +578,9 @@ _random_stir_schedule (long jitter_msecs)
     }
 }
 
-
 /******************************************************************************
- *  Private Functions (Libgcrypt)
- *****************************************************************************/
+ *  Libgcrypt Functions
+ */
 
 #if HAVE_LIBGCRYPT
 
@@ -612,7 +591,6 @@ _random_cleanup (void)
 {
     /* no-op */
 }
-
 
 static void
 _random_add (const void *buf, size_t n)
@@ -630,7 +608,6 @@ _random_add (const void *buf, size_t n)
     gcry_fast_random_poll ();
 }
 
-
 static void
 _random_bytes (void *buf, size_t n)
 {
@@ -639,7 +616,6 @@ _random_bytes (void *buf, size_t n)
 
     gcry_randomize (buf, n, GCRY_STRONG_RANDOM);
 }
-
 
 static void
 _random_pseudo_bytes (void *buf, size_t n)
@@ -652,10 +628,9 @@ _random_pseudo_bytes (void *buf, size_t n)
 
 #endif /* HAVE_LIBGCRYPT */
 
-
 /******************************************************************************
- *  Private Functions (OpenSSL)
- *****************************************************************************/
+ *  OpenSSL Functions
+ */
 
 #if HAVE_OPENSSL
 
@@ -672,7 +647,6 @@ _random_cleanup (void)
 #endif /* HAVE_RAND_CLEANUP */
 }
 
-
 static void
 _random_add (const void *buf, size_t n)
 {
@@ -682,7 +656,6 @@ _random_add (const void *buf, size_t n)
 
     RAND_seed (buf, (int) n);
 }
-
 
 static void
 _random_bytes (void *buf, size_t n)
@@ -704,7 +677,6 @@ _random_bytes (void *buf, size_t n)
                 "RAND_bytes failed: %s", ERR_reason_error_string (e));
     }
 }
-
 
 static void
 _random_pseudo_bytes (void *buf, size_t n)

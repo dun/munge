@@ -24,13 +24,10 @@
  *  <https://www.gnu.org/licenses/>.
  *****************************************************************************/
 
-
 #ifndef MUNGE_RANDOM_H
 #define MUNGE_RANDOM_H
 
-
 #include <stddef.h>                     /* size_t */
-
 
 void random_init (const char *seed_path);
 
@@ -39,6 +36,5 @@ void random_fini (void);
 void random_bytes (void *buf, size_t n);
 
 void random_pseudo_bytes (void *buf, size_t n);
-
 
 #endif /* MUNGE_RANDOM_H */
